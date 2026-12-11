@@ -19,14 +19,13 @@ var testUpgrader = websocket.Upgrader{
 
 // NewTestWebsocket 新建一个 Websocket 测试客户端
 func NewTestGinWebsocket(t *testing.T, c *gin.Context) (*websocket.Conn, *Websocket, func()) {
-	var serverWebsocket *Websocket
+	serverWebsocketReady := make(chan *Websocket, 1)
 	handlerFunc := func(w http.ResponseWriter, r *http.Request) {
 		websocketConn, err := testUpgrader.Upgrade(w, r, nil)
 		require.NoError(t, err)
 
-		conn := NewWebsocketFromConn(websocketConn, c.Writer, c.Request, WithOnMessageSkipStrategy(true, true))
-
-		serverWebsocket = conn
+		conn := NewWebsocketFromConn(websocketConn, c.Writer, r, WithOnMessageSkipStrategy(true, true))
+		serverWebsocketReady <- conn
 	}
 
 	websocketServer := httptest.NewServer(http.HandlerFunc(handlerFunc))
@@ -36,7 +35,7 @@ func NewTestGinWebsocket(t *testing.T, c *gin.Context) (*websocket.Conn, *Websoc
 	err = clientWebsocketConn.WriteMessage(websocket.TextMessage, []byte("❤️"))
 	require.NoError(t, err)
 
-	return clientWebsocketConn, serverWebsocket, func() {
+	return clientWebsocketConn, <-serverWebsocketReady, func() {
 		clientWebsocketConn.Close()
 		websocketServer.Close()
 	}
